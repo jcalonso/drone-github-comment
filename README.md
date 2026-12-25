@@ -4,7 +4,25 @@ Drone plugin to add comments to a Github Issues/PRs.
 
 Based on [jmccann/drone-github-comment](https://github.com/jmccann/drone-github-comment),
 with current Go, dependencies and base image. Settings and behaviour are unchanged,
-see [DOCS.md](DOCS.md).
+see [DOCS.md](https://github.com/jcalonso/drone-github-comment/blob/master/DOCS.md).
+
+* Source: https://github.com/jcalonso/drone-github-comment
+* Image: https://hub.docker.com/r/jcalonso/drone-github-comment (`linux/amd64`, `linux/arm64`)
+
+## Use in Drone
+
+```yaml
+steps:
+  - name: github-comment
+    image: jcalonso/drone-github-comment
+    settings:
+      api_key:
+        from_secret: github_token
+      message: Hello World!
+      update: true
+    when:
+      event: pull_request
+```
 
 ## Build
 
