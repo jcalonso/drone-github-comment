@@ -1,36 +1,33 @@
-# Docker image for the Drone GH PR Comment plugin
+# Docker image for the Drone GitHub comment plugin
 #
-#     docker build -t jmccann/drone-github-comment .
+#     docker build -t jcalonso/drone-github-comment .
 
 #
-# Run testing and build binary
+# Run tests and build binary (compiled natively, cross-compiled for the target)
 #
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 
-FROM golang:1.10-alpine AS builder
+WORKDIR /src
 
-# set working directory
-RUN mkdir -p /go/src/github.com/jmccann/drone-github-comment
-WORKDIR /go/src/github.com/jmccann/drone-github-comment
+COPY go.mod go.sum ./
+RUN go mod download
 
-# copy sources
 COPY . .
 
-# run tests
-RUN go test -v ./...
+ENV CGO_ENABLED=0
+ARG REVISION=dev
+ARG TARGETOS TARGETARCH
 
-# build binary
-RUN go build -v -o "/drone-github-comment"
+RUN go test ./...
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.revision=${REVISION}" -o /drone-github-comment .
 
 #
 # Build the image
 #
+FROM alpine:3.25
 
-FROM alpine:3.7
-
-RUN apk update && \
-  apk add \
-    ca-certificates && \
-  rm -rf /var/cache/apk/*
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates
 
 COPY --from=builder /drone-github-comment /bin/drone-github-comment
+
 ENTRYPOINT ["/bin/drone-github-comment"]

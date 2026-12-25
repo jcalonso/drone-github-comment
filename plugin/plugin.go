@@ -4,12 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"net/url"
 	"strings"
 
-	"github.com/google/go-github/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/urfave/cli"
-	"golang.org/x/oauth2"
 )
 
 type (
@@ -69,15 +67,14 @@ func (p Plugin) Exec() error {
 		return fmt.Errorf("Exec(): git client not initialized")
 	}
 
-	ic := &github.IssueComment{
-		Body: &p.Message,
+	ic := github.IssueCommentRequest{
+		Body: p.Message,
 	}
 
 	var err error
 	if p.Update {
 		// Append plugin comment ID to comment message so we can search for it later
-		message := fmt.Sprintf("%s\n<!-- id: %s -->\n", p.Message, p.Key)
-		ic.Body = &message
+		ic.Body = fmt.Sprintf("%s\n<!-- id: %s -->\n", p.Message, p.Key)
 
 		comment, err := p.Comment()
 
@@ -86,7 +83,7 @@ func (p Plugin) Exec() error {
 		}
 
 		if comment != nil {
-			_, _, err = p.gitClient.Issues.EditComment(p.gitContext, p.RepoOwner, p.RepoName, int(*comment.ID), ic)
+			_, _, err = p.gitClient.Issues.UpdateComment(p.gitContext, p.RepoOwner, p.RepoName, comment.GetID(), ic)
 			return err
 		}
 	}
@@ -121,26 +118,18 @@ func (p *Plugin) initGitClient() error {
 		p.BaseURL = p.BaseURL + "/"
 	}
 
-	baseURL, err := url.Parse(p.BaseURL)
+	auth := github.WithAuthToken(p.Token)
+	if p.Token == "" {
+		auth = github.WithBasicAuth(strings.TrimSpace(p.Username), strings.TrimSpace(p.Password))
+	}
 
+	client, err := github.NewClient(auth, github.WithURLs(&p.BaseURL, nil))
 	if err != nil {
-		return fmt.Errorf("Failed to parse base URL. %s", err)
+		return fmt.Errorf("failed to create GitHub client: %w", err)
 	}
 
 	p.gitContext = context.Background()
-
-	if p.Token != "" {
-		ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: p.Token})
-		tc := oauth2.NewClient(p.gitContext, ts)
-		p.gitClient = github.NewClient(tc)
-	} else {
-		tp := github.BasicAuthTransport{
-			Username: strings.TrimSpace(p.Username),
-			Password: strings.TrimSpace(p.Password),
-		}
-		p.gitClient = github.NewClient(tp.Client())
-	}
-	p.gitClient.BaseURL = baseURL
+	p.gitClient = client
 
 	return nil
 }
@@ -188,7 +177,7 @@ func defaultKey(p Plugin) string {
 
 func filterComment(comments []*github.IssueComment, key string) *github.IssueComment {
 	for _, comment := range comments {
-		if strings.Contains(*comment.Body, fmt.Sprintf("<!-- id: %s -->", key)) {
+		if strings.Contains(comment.GetBody(), fmt.Sprintf("<!-- id: %s -->", key)) {
 			return comment
 		}
 	}
